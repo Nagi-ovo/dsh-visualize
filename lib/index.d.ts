@@ -154,8 +154,8 @@ interface Config {
 declare const Config: z<Config>;
 /**
  * Register the tool, the bundled skill provider, the page config, the
- * style-file route of the settings page, the image route, and the same-turn
- * self-repair.
+ * style-file route of the settings page, the image route, the frame route for
+ * native clients, and the same-turn self-repair.
  * @param ctx - registrant context.
  * @param config - validated deployment configuration.
  */

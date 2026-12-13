@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import z from '@deepseek-ai/schemastery'
 import type { Context } from '@deepseek-ai/cordis'
 import { apply, Config } from '../src/index.ts'
+import { FRAME_ROUTE_PATH } from '../src/frame-route.ts'
 import { readStyle, styleFieldSchema, type StyleSetting } from '../src/style-setting.ts'
 import { PAGE_CONFIG_GLOBAL, STYLE_FILES_PATH, type StyleId } from '../src/style.ts'
 
@@ -157,5 +158,19 @@ describe('optional host seams', () => {
       requestBody: 'buffered',
     }))
     expect(configure).toHaveBeenCalledWith({ auto: false }, { id: 'fiber' })
+  })
+
+  it('registers the frame route for POST only and answers a native client through it', async () => {
+    const register = vi.fn((_route: { path: string; fetch: (request: Request) => Promise<Response> }) => () => {})
+    const { ctx } = host({ connection: { fetch: { register } } })
+    apply(ctx, { maxFragmentBytes: 1, style: 'whale' })
+    const route = register.mock.calls.map(([entry]) => entry).find(entry => entry.path === FRAME_ROUTE_PATH)!
+    expect(route).toMatchObject({ methods: ['POST'], requestBody: 'buffered' })
+    const response = await route.fetch(new Request(`http://dsh.test${FRAME_ROUTE_PATH}`, {
+      method: 'POST',
+      body: JSON.stringify({ meta: { fragment: '<p id="lab">hi</p>', title: 'Lab', mode: 'inline' } }),
+    }))
+    expect(response.status).toBe(200)
+    expect((await response.json() as { html: string }).html).toContain('<p id="lab">hi</p>')
   })
 })

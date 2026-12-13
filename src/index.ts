@@ -18,6 +18,7 @@ import { PAGE_CONFIG_GLOBAL, STYLE_FILES_PATH, type StyleId } from './style.ts'
 import { readStyle, styleFieldSchema, type StyleSetting } from './style-setting.ts'
 import { handleStyleFiles, styleFilesHost } from './style-files.ts'
 import { IMAGE_ROUTE_PATH } from './fragment.ts'
+import { FRAME_ROUTE_PATH, handleFrameRequest } from './frame-route.ts'
 import { handleImageRequest, storeRoot } from './storage.ts'
 import { installSelfRepair } from './self-repair.ts'
 
@@ -67,14 +68,15 @@ export const Config: z<Config> = z.object({
 
 /**
  * Register the tool, the bundled skill provider, the page config, the
- * style-file route of the settings page, the image route, and the same-turn
- * self-repair.
+ * style-file route of the settings page, the image route, the frame route for
+ * native clients, and the same-turn self-repair.
  * @param ctx - registrant context.
  * @param config - validated deployment configuration.
  */
 export function apply(ctx: Context, config: Config): void {
   const style = () => readStyle(config.style)
   const imageRoute = registerImageRoute(ctx)
+  registerFrameRoute(ctx)
   const images = { delivery: () => imageRoute.ready }
   // The tool's description names the style, so it is rebuilt when the
   // setting changes; calls already read the style per call.
@@ -182,6 +184,26 @@ function registerImageRoute(ctx: Context): { readonly ready: boolean } {
     }, 'dsh-visualize: card images route')
   })
   return state
+}
+
+/**
+ * Serve frame documents to native clients on the host's `/api` channel: a
+ * phone app shows a card in a web view and has no copy of the frame
+ * stylesheet or helper. Optional, like the other routes.
+ * @param ctx - registrant context.
+ */
+function registerFrameRoute(ctx: Context): void {
+  ctx.inject(['connection'], (scope) => {
+    const fetch = (scope.get('connection') as { fetch?: Partial<ConnectionFetch> } | undefined)?.fetch
+    if (typeof fetch?.register !== 'function') return
+    const register = fetch.register.bind(fetch) as ConnectionFetch['register']
+    scope.effect(() => register({
+      path: FRAME_ROUTE_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async request => await handleFrameRequest(storeRoot(ctx), request),
+    }), 'dsh-visualize: frame route')
+  })
 }
 
 /**
